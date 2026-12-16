@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>量序自动上号插件</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+  <header>
+    <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="11" fill="#84ebcb"/>
+      <path d="M6 19h6l4-10 5 18 4-11 2 3h3" stroke="#0a2b28" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    </svg>
+    <div><h1>量序自动上号插件</h1><small id="version">JSON 上号 · v2.1.2</small></div>
+    <div class="nav">
+      <div class="modes" role="group" aria-label="选择模式">
+        <button id="liveMode" type="button" aria-pressed="true" aria-controls="livePanel">站点监测</button>
+        <button id="simMode" type="button" aria-pressed="false" aria-controls="simPanel">
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.4v9.2L10.5 6z" fill="currentColor"/></svg>演示模式
+        </button>
+      </div>
+      <a id="home" href="https://agy.bykey.ai/#/accounts" target="_blank" rel="noreferrer">工作台
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 12 12 4M5 4h7v7"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+  <main>
+    <div class="tools">
+      <label class="toggle" title="新缺口立即提醒，持续有缺口每 5 分钟提醒一次。自动录入结果另发静音通知">
+        桌面通知<input type="checkbox" role="switch" id="desktop" disabled>
+      </label>
+      <label class="toggle" title="每次缺口提醒连响 5 声，自动录入结果不重复响铃">
+        提示音<input type="checkbox" role="switch" aria-label="提示音，连响 5 声" id="sound" disabled>
+      </label>
+      <div class="alerts">
+        <span id="noticeResult" role="status">持续有缺口每 5 分钟提醒</span>
+        <span id="soundResult" role="status" hidden></span>
+      </div>
+      <button type="button" id="testNotice">测试通知</button>
+    </div>
+    <p id="desktopHint" role="status" hidden></p>
+    <div id="livePanel">
+      <div class="route" role="group" aria-label="录入方式">
+        <button id="webRoute" type="button" aria-pressed="true">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="2"/><path d="M2 5.5h12"/></svg>网页录入
+        </button>
+        <button id="apiRoute" type="button" aria-pressed="false">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5 1 8l3.5 3.5M11.5 4.5 15 8l-3.5 3.5M9.5 2.5l-3 11"/></svg>接口录入
+        </button>
+      </div>
+      <section id="status" role="status" hidden>
+        <strong id="headline"></strong>
+        <p id="note"></p>
+        <p id="diagnostic" hidden></p>
+      </section>
+      <section id="apiPanel" aria-label="量序云开放 API" hidden>
+        <div id="apiLogin">
+          <div class="authTitle"><h2>连接量序云开放 API</h2>
+            <button type="button" id="apiCheck" title="只检查批次接口，不发送账号、密码或令牌">检查连接</button>
+            <button type="button" id="authKind">使用令牌</button>
+          </div>
+          <div id="apiFields">
+            <input id="apiUser" aria-label="量序云用户名" placeholder="量序云用户名" autocomplete="off" spellcheck="false">
+            <input type="password" id="apiPass" aria-label="量序云密码" placeholder="量序云密码" autocomplete="off">
+          </div>
+          <input type="password" id="apiToken" aria-label="量序云接口令牌" placeholder="粘贴量序云 Access Token" autocomplete="off" hidden>
+          <label id="renewLine" title="登录和续期使用当前 Chrome 用户在量序云的站点会话。请与工作台使用同一账号。"><input id="autoRenew" type="checkbox" autocomplete="off">自动续期<span>本次会话暂存量序云密码，断开即清除</span></label>
+          <p id="authHint" hidden></p>
+          <button type="button" class="primary" id="apiConnect" title="使用当前 Chrome 用户的量序云会话获取接口令牌">连接并读取批次</button>
+        </div>
+        <div id="apiConnected" hidden>
+          <div class="authTitle"><span id="authTime"></span>
+            <button type="button" id="apiRefresh">刷新批次</button>
+            <button type="button" id="apiDisconnect">断开</button>
+          </div>
+          <p id="apiInfo"></p>
+        </div>
+        <p id="authError" role="alert" hidden></p>
+        <a id="verifySite" href="https://agy.bykey.ai/" target="_blank" rel="noopener noreferrer" hidden>打开量序云，查看验证提示 ↗</a>
+        <button type="button" class="primary" id="apiResume" hidden>继续查询上次任务</button>
+      </section>
+      <div id="renewBar" hidden><span id="renewTime"></span><button id="renewOff" type="button">关闭续期</button></div>
+      <p id="renewIssue" role="alert" hidden></p>
+      <div class="bar">
+        <h2>目标站点</h2>
+        <span id="picked" aria-live="polite"></span>
+        <div id="sitePages" role="group" aria-label="站点翻页" hidden>
+          <button type="button" id="previousSites" aria-label="上一页站点">‹</button>
+          <span id="sitePage" aria-live="polite"></span>
+          <button type="button" id="nextSites" aria-label="下一页站点">›</button>
+        </div>
+        <span id="stamp">正在检查登录状态…</span>
+        <button id="refresh" type="button" title="刷新站点" aria-label="刷新站点">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/>
+          </svg>
+        </button>
+      </div>
+      <div class="siteGrid">
+        <div id="picker" hidden>
+          <div id="selectBar">
+            <label title="选择所有页的站点"><input type="checkbox" id="selectAll">全选</label>
+            <span class="colFormat">录入格式</span><span>缺口</span>
+          </div>
+          <div id="sites" role="group" aria-label="目标站点，可多选"></div>
+        </div>
+        <div id="empty">正在读取站点…</div>
+        <div id="batchList" hidden></div>
+      </div>
+      <section id="jsonPanel" aria-label="账号 JSON">
+        <div class="editorBar">
+          <label for="jsonText">账号 JSON</label>
+          <label class="remember" title="默认仅在本次 Chrome 会话中保留草稿，取消勾选即删除草稿">
+            <input type="checkbox" id="jsonRemember" autocomplete="off" checked>本次暂存
+          </label>
+          <button type="button" id="jsonReveal" aria-pressed="false" disabled>显示</button>
+          <button type="button" id="jsonClear" disabled>清空</button>
+        </div>
+        <textarea id="jsonText" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" translate="no" aria-describedby="jsonHint" placeholder="在这里粘贴单个账号的 JSON" disabled></textarea>
+        <p id="jsonHint" role="status" aria-live="polite">填好邮箱和 RT 并启动后自动提交一次，留空只监测并打开表单。</p>
+      </section>
+      <div id="actions">
+        <p id="problem" role="alert" hidden></p>
+        <form id="config" hidden>
+          <p id="explain" hidden></p>
+          <p id="submitHint" hidden>启动后，插件会在首个匹配缺口向 agy.bykey.ai 提交邮箱和 RT。RT 可用于持续访问账号。</p>
+          <button id="start" class="primary" type="submit" aria-describedby="submitHint" disabled>请先选择站点</button>
+        </form>
+        <button type="button" class="primary" id="retry" hidden>立即重试</button>
+        <button type="button" class="primary stop" id="login" hidden>打开量序云工作台 ↗</button>
+        <button type="button" class="primary stop" id="stop" hidden>停止监测</button>
+      </div>
+      <footer><span id="dot"></span><span id="foot">正在检查连接…</span></footer>
+    </div>
+    <section id="simPanel" aria-label="演示模式" hidden>
+      <div id="webPreview">
+        <div class="simCard">
+          <div class="simHead"><h2>工作台演示</h2><span class="tag green">不提交</span></div>
+          <p id="webScope">正在读取站点…</p>
+          <ol aria-label="工作台演示步骤">
+            <li><span>1</span>新建工作台标签页，打开「录入账号」</li>
+            <li><span>2</span>展开「目标站点」，优先选择有缺口的站点</li>
+            <li><span>3</span>切换到「单个账号 JSON」</li>
+            <li><span>4</span>填入虚构 RT，显示「已模拟提交」</li>
+          </ol>
+        </div>
+        <p id="webResult" role="status" hidden></p>
+        <button class="primary" id="webDemo" type="button" disabled>打开录入弹窗演示 ↗</button>
+        <p class="safeNote">只填空白账号框，使用虚构 RT，拦截提交。</p>
+      </div>
+      <div id="offlinePreview" hidden>
+        <div class="simCard">
+          <div class="simHead"><h2>演示站点</h2><span class="tag" id="simGap">已满</span></div>
+          <p>虚构账号 · JSON RT</p>
+          <ol aria-label="演示步骤">
+            <li id="stage0"><span>1</span>检查站点缺口</li>
+            <li id="stage1"><span>2</span>发现 1 个名额</li>
+            <li id="stage2"><span>3</span>模拟填写账号 JSON</li>
+            <li id="stage3"><span>4</span>模拟提交</li>
+          </ol>
+          <output id="simInput" aria-label="模拟单号 JSON">等待填入虚构账号…</output>
+        </div>
+        <div id="simSummary" role="status" aria-live="polite">
+          <strong id="simTitle">仅在本机演示</strong>
+          <p id="simDetail">无需填写账号，不会打开工作台或提交数据。</p>
+        </div>
+      </div>
+      <button class="offlineLink" id="runSim" type="button">仅在插件内离线演示</button>
+      <button class="offlineLink" id="toWebDemo" type="button" hidden>返回工作台演示</button>
+      <p id="simNote">打开「桌面通知」可同时测试提醒。</p>
+    </section>
+  </main>
+</body>
+</html>

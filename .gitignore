@@ -1,0 +1,37 @@
+# Local account exports and credentials. The extension only needs its manifest.
+*.json
+!/manifest.json
+!package.json
+!package-lock.json
+*.jsonl
+*.ndjson
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.har
+*.cookies
+cookies.txt
+*token*.txt
+*account*.txt
+*账号*.txt
+/private/
+/secrets/
+/chrome-profile/
+
+# Local tools, test results and packaged releases
+node_modules/
+coverage/
+test-results/
+*.log
+*.zip
+*.crx
+*.bak
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
